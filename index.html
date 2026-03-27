@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>SOS Ultra - Fully Responsive</title>
+    <style>
+        :root {
+            --bg: #0f172a;
+            --p-color: #38bdf8;
+            --b-color: #fb7185;
+            --last-move: #fbbf24;
+            --glass: rgba(255, 255, 255, 0.05);
+            --border: rgba(255, 255, 255, 0.1);
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', sans-serif; -webkit-tap-highlight-color: transparent; }
+
+        body {
+            background: var(--bg);
+            color: white;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        /* Responsive Header */
+        header {
+            width: 100%;
+            padding: 10px;
+            background: rgba(0,0,0,0.5);
+            backdrop-filter: blur(10px);
+            display: flex;
+            justify-content: center;
+            gap: 10px;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .score-card {
+            flex: 1;
+            max-width: 150px;
+            padding: 8px;
+            background: var(--glass);
+            border: 2px solid transparent;
+            border-radius: 12px;
+            text-align: center;
+            transition: 0.3s;
+        }
+
+        .score-card.active.p1 { border-color: var(--p-color); box-shadow: 0 0 15px rgba(56, 189, 248, 0.3); }
+        .score-card.active.bot { border-color: var(--b-color); box-shadow: 0 0 15px rgba(251, 113, 133, 0.3); }
+        .score-val { font-size: 1.5rem; font-weight: 800; display: block; }
+        .score-lbl { font-size: 0.65rem; text-transform: uppercase; color: #94a3b8; }
+
+        /* MAIN GAME AREA */
+        .main-container {
+            display: flex;
+            flex-direction: column; /* Mobile Default */
+            align-items: center;
+            justify-content: center;
+            gap: 20px;
+            padding: 15px;
+            width: 100%;
+            flex: 1;
+        }
+
+        /* Desktop: Controls to the Right */
+        @media (min-width: 900px) {
+            .main-container { flex-direction: row; gap: 40px; }
+            .side-controls { flex-direction: column !important; }
+        }
+
+        /* The Board */
+        #board {
+            display: grid;
+            grid-template-columns: repeat(12, 1fr);
+            gap: 2px;
+            background: var(--border);
+            padding: 3px;
+            border-radius: 8px;
+            /* Scalable size that fits any screen */
+            width: min(92vw, 70vh);
+            height: min(92vw, 70vh);
+        }
+
+        .cell {
+            background: #1e293b;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: clamp(10px, 3.5vw, 20px);
+            font-weight: 900;
+            cursor: pointer;
+            transition: 0.15s;
+            border-radius: 2px;
+            position: relative;
+        }
+
+        .cell:hover:not(.taken) { background: #334155; }
+        .cell.taken { cursor: default; }
+        .cell.p-mark { color: var(--p-color); }
+        .cell.b-mark { color: var(--b-color); }
+
+        /* LAST MOVE INDICATOR */
+        .cell.last-move {
+            background: #2d333b;
+            z-index: 10;
+        }
+        .cell.last-move::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            border: 2px solid var(--last-move);
+            border-radius: 2px;
+            animation: pulse 1.5s infinite;
+        }
+
+        @keyframes pulse {
+            0% { transform: scale(1); opacity: 1; }
+            100% { transform: scale(1.3); opacity: 0; }
+        }
+
+        /* SOS Highlight */
+        .cell.sos-win { background: #065f46 !important; color: #34d399 !important; }
+
+        /* Side Controls (S/O Selection) */
+        .side-controls {
+            display: flex;
+            flex-direction: row; /* Mobile Default: Horizontal */
+            gap: 15px;
+            align-items: center;
+        }
+
+        .btn-choice {
+            width: 60px;
+            height: 60px;
+            border-radius: 50%;
+            border: 2px solid var(--border);
+            background: var(--glass);
+            color: white;
+            font-size: 1.5rem;
+            font-weight: bold;
+            cursor: pointer;
+            transition: 0.3s;
+        }
+
+        .btn-choice.selected {
+            background: var(--p-color);
+            border-color: var(--p-color);
+            transform: scale(1.1);
+            box-shadow: 0 0 20px rgba(56, 189, 248, 0.5);
+        }
+
+        .info-txt { font-size: 0.9rem; color: #94a3b8; font-weight: 600; text-align: center; }
+
+        .reset-link {
+            margin-bottom: 20px;
+            color: #64748b;
+            text-decoration: underline;
+            cursor: pointer;
+            font-size: 0.8rem;
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <div id="p-card" class="score-card p1 active">
+            <span class="score-lbl">You</span>
+            <span id="p-score" class="score-val">0</span>
+        </div>
+        <div id="b-card" class="score-card bot">
+            <span class="score-lbl">Bot Logic</span>
+            <span id="b-score" class="score-val">0</span>
+        </div>
+    </header>
+
+    <div class="main-container">
+        <!-- Grid -->
+        <div id="board"></div>
+
+        <!-- Controls -->
+        <div class="side-controls">
+            <div class="info-txt" id="status">Your Turn</div>
+            <button class="btn-choice selected" id="btnS" onclick="setLetter('S')">S</button>
+            <button class="btn-choice" id="btnO" onclick="setLetter('O')">O</button>
+        </div>
+    </div>
+
+    <div class="reset-link" onclick="initGame()">Reset Board</div>
+
+    <script>
+        const size = 12;
+        let board = [];
+        let currentPlayer = 1; // 1 = Player, 2 = Bot
+        let selectedLetter = 'S';
+        let scores = { 1: 0, 2: 0 };
+        let lastMovePos = null;
+        let lock = false;
+
+        function initGame() {
+            const boardEl = document.getElementById('board');
+            boardEl.innerHTML = '';
+            board = Array(size).fill().map(() => Array(size).fill(''));
+            scores = { 1: 0, 2: 0 };
+            currentPlayer = 1;
+            lastMovePos = null;
+            lock = false;
+
+            for (let r = 0; r < size; r++) {
+                for (let c = 0; c < size; c++) {
+                    const cell = document.createElement('div');
+                    cell.className = 'cell';
+                    cell.id = `cell-${r}-${c}`;
+                    cell.addEventListener('click', () => playerAction(r, c));
+                    boardEl.appendChild(cell);
+                }
+            }
+            updateUI();
+        }
+
+        function setLetter(l) {
+            selectedLetter = l;
+            document.getElementById('btnS').classList.toggle('selected', l === 'S');
+            document.getElementById('btnO').classList.toggle('selected', l === 'O');
+        }
+
+        function playerAction(r, c) {
+            if (currentPlayer !== 1 || lock || board[r][c] !== '') return;
+            executeMove(r, c, selectedLetter);
+        }
+
+        function executeMove(r, c, letter) {
+            board[r][c] = letter;
+            
+            // UI Highlight
+            if (lastMovePos) {
+                document.getElementById(`cell-${lastMovePos.r}-${lastMovePos.c}`).classList.remove('last-move');
+            }
+            lastMovePos = { r, c };
+            
+            const el = document.getElementById(`cell-${r}-${c}`);
+            el.innerText = letter;
+            el.classList.add('taken', 'last-move');
+            el.classList.add(currentPlayer === 1 ? 'p-mark' : 'b-mark');
+
+            const gained = checkSOS(r, c, letter, true);
+
+            if (gained > 0) {
+                scores[currentPlayer] += gained;
+                updateUI();
+                if (isFull()) return endGame();
+                if (currentPlayer === 2) {
+                    lock = true;
+                    setTimeout(botAction, 800);
+                }
+            } else {
+                currentPlayer = currentPlayer === 1 ? 2 : 1;
+                updateUI();
+                if (currentPlayer === 2) {
+                    lock = true;
+                    setTimeout(botAction, 800);
+                } else {
+                    lock = false;
+                }
+            }
+        }
+
+        function botAction() {
+            if (isFull()) return;
+
+            // 1. Attack Strategy
+            for(let r=0; r<size; r++) {
+                for(let c=0; c<size; c++) {
+                    if(board[r][c] === '') {
+                        if(checkSOS(r,c,'S') > 0) return executeMove(r,c,'S');
+                        if(checkSOS(r,c,'O') > 0) return executeMove(r,c,'O');
+                    }
+                }
+            }
+
+            // 2. Random Safe Choice
+            const empty = [];
+            for(let r=0; r<size; r++) {
+                for(let c=0; c<size; c++) {
+                    if(board[r][c] === '') empty.push({r,c});
+                }
+            }
+            const move = empty[Math.floor(Math.random() * empty.length)];
+            executeMove(move.r, move.c, Math.random() > 0.5 ? 'S' : 'O');
+        }
+
+        function checkSOS(r, c, l, draw = false) {
+            let pts = 0;
+            const directions = [[0,1],[1,0],[1,1],[1,-1],[0,-1],[-1,0],[-1,-1],[-1,1]];
+            const getV = (row, col) => (row < 0 || row >= size || col < 0 || col >= size) ? null : board[row][col];
+
+            if (l === 'S') {
+                for (let [dr, dc] of directions) {
+                    if (getV(r+dr, c+dc) === 'O' && getV(r+2*dr, c+2*dc) === 'S') {
+                        pts++;
+                        if (draw) markWinner(r,c, r+dr, c+dc, r+2*dr, c+2*dc);
+                    }
+                }
+            } else {
+                const axes = [[[0,1],[0,-1]], [[1,0],[-1,0]], [[1,1],[-1,-1]], [[1,-1],[-1,1]]];
+                for (let a of axes) {
+                    if (getV(r+a[0][0], c+a[0][1]) === 'S' && getV(r+a[1][0], c+a[1][1]) === 'S') {
+                        pts++;
+                        if (draw) markWinner(r,c, r+a[0][0], c+a[0][1], r+a[1][0], c+a[1][1]);
+                    }
+                }
+            }
+            return pts;
+        }
+
+        function markWinner(r1,c1, r2,c2, r3,c3) {
+            [[r1,c1],[r2,c2],[r3,c3]].forEach(pos => {
+                document.getElementById(`cell-${pos[0]}-${pos[1]}`).classList.add('sos-win');
+            });
+        }
+
+        function updateUI() {
+            document.getElementById('p-score').innerText = scores[1];
+            document.getElementById('b-score').innerText = scores[2];
+            document.getElementById('p-card').classList.toggle('active', currentPlayer === 1);
+            document.getElementById('b-card').classList.toggle('active', currentPlayer === 2);
+            document.getElementById('status').innerText = currentPlayer === 1 ? "Your Turn" : "Bot Thinking...";
+        }
+
+        function isFull() { return board.every(row => row.every(c => c !== '')); }
+
+        function endGame() {
+            const msg = scores[1] > scores[2] ? "Victory! 🎉" : (scores[1] < scores[2] ? "Bot Wins 🤖" : "Draw 🤝");
+            alert(`GAME OVER\n\nYou: ${scores[1]}\nBot: ${scores[2]}\n\n${msg}`);
+            initGame();
+        }
+
+        initGame();
+    </script>
+</body>
+</html>
